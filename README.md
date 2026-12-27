@@ -6,13 +6,16 @@ This repository analyses pre-drill forecasts of the **inputs to hydrocarbon volu
 
 The code applies the methods of *Optimistic and Overconfident: Factor-Level Verification of Exploration Volume Forecasts on the Norwegian Continental Shelf* by Mostafa Mohammadi, Reidar B. Bratvold and Nestor Cardozo to the publicly released data.
 
-## Run in a browser
+## Run in Google Colab
 
-1. Click **Open in Colab** above. Sign in to Google if prompted.
-2. For the full analysis, tick **include_models** in the first cell. Leave it unchecked for the shorter descriptive analysis.
-3. Select **Runtime → Run all**. The notebook downloads the public workbook, displays the figures and tables, and downloads the results as a ZIP file.
+**The public data are included.** You can run the analysis without downloading or uploading a dataset.
 
-No local Python installation, VS Code or GitHub account is needed for the browser workflow. If you prefer to supply a saved public workbook, select **Excel** on [NOD FactPages](https://factpages.sodir.no/en/wellbore/miscellaneous/prognosisresults), tick **use_saved_workbook**, and choose the file when prompted.
+1. Click **Open in Colab** above and sign in to Google if prompted.
+2. Leave both boxes unchecked and select **Runtime → Run all**.
+
+Colab retrieves the code and the [public data extract](ncs_forecasts/datasets/nod_public_2026-12-27.csv) together from GitHub. The first run installs the required packages. You should see **1,048 matched pairs for 931 targets**, followed by the figures and tables. The last cell downloads the results as a ZIP file.
+
+For Figure 9 and Table 4, tick **include_models** before running. Leave **use_saved_workbook** unchecked unless you want to supply a different public release.
 
 ## What the results represent
 
@@ -47,10 +50,19 @@ python -m pip install -r requirements.txt
 python -m ncs_forecasts
 ```
 
-Open the new folder under `results/`. To include the models, append `--models --jobs 2` to the final command. To use a saved copy, append `--input "path/to/released.xlsx"`. You can also open [analysis.ipynb](analysis.ipynb) in Jupyter with the project dependencies installed.
+Open the new folder under `results/`. To include the models, append `--models --jobs 2` to the last command. You can also open [analysis.ipynb](analysis.ipynb) in Jupyter with the project dependencies installed.
 
-## Reproducibility
+## Using a different public release
 
-The public workbook can change. To repeat an analysis with the same input, retain the public Excel file and use the saved-workbook option. The [data notes](docs/data.md) list the sample counts for the release used in the study. The [methods](docs/methods.md) explain the common samples, statistical measures and model settings.
+The default run uses the same data each time, even if NOD FactPages is unavailable. These options are only for readers who want to use a different release.
 
-From the analysis environment, run `python -m unittest discover -s tests -v` for offline tests with synthetic records. Run `python -m ncs_forecasts --help` for all options.
+- **Colab** — Download the Excel file from [NOD FactPages](https://factpages.sodir.no/en/wellbore/miscellaneous/prognosisresults), tick **use_saved_workbook** and choose the file when prompted. Only upload public data.
+- **Command line** — Append `--input "path/to/released.xlsx"` to use a local file, or `--latest` to request the current public workbook from NOD.
+
+## Data source and reproducibility
+
+The Norwegian Offshore Directorate distributes the public [prognosis and result data](https://factpages.sodir.no/en/wellbore/miscellaneous/prognosisresults) under the [Norwegian Licence for Open Government Data (NLOD)](https://data.norge.no/nlod/en/2.0). We retrieved the Excel workbook on 27 December 2026, selected the 41 fields used by this analysis and saved the 1,995 prognosis and result records as a CSV file. The extract excludes the workbook's secondary header, operator names and free-text comments.
+
+The [data notes](docs/data.md) describe the extract, checksums and sample counts. The [methods](docs/methods.md) explain the common samples, statistical measures and model settings.
+
+Run `python -m unittest discover -s tests -v` for offline tests. Run `python -m ncs_forecasts --help` for all options.

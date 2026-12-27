@@ -14,7 +14,10 @@ dynamic = ["dependencies"]
 ncs-forecasts = "ncs_forecasts.__main__:main"
 
 [tool.setuptools]
-packages = ["ncs_forecasts"]
+packages = ["ncs_forecasts", "ncs_forecasts.datasets"]
+
+[tool.setuptools.package-data]
+"ncs_forecasts.datasets" = ["nod_public_2026-12-27.csv"]
 
 [tool.setuptools.dynamic]
 dependencies = {file = ["requirements.txt"]}

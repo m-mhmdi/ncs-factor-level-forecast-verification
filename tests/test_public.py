@@ -9,11 +9,37 @@ from zipfile import ZipFile
 import pandas as pd
 
 from ncs_forecasts.pipeline import run
-from ncs_forecasts.release import EXCEL_URL, public_workbook
+from ncs_forecasts.data import match_records, read_records
+from ncs_forecasts.release import EXCEL_URL, SNAPSHOT, public_workbook
 from tests.fixtures import synthetic_records
 
 
 class PublicReleaseTests(unittest.TestCase):
+    @patch("ncs_forecasts.release.urlopen", side_effect=AssertionError("Unexpected download"))
+    def test_included_data_are_the_default(self, fetch):
+        with public_workbook() as path:
+            self.assertEqual(path, SNAPSHOT)
+            records = read_records(path)
+            self.assertEqual(records.shape, (1995, 41))
+            pairs = match_records(records)
+        fetch.assert_not_called()
+        self.assertEqual(len(pairs), 1048)
+        self.assertEqual(pairs.target.nunique(), 931)
+        self.assertEqual(pairs.discovery.sum(), 337)
+        self.assertEqual(pairs.attrs["audit"]["missing_optional_columns"], [])
+
+    def test_missing_or_modified_snapshot(self):
+        with tempfile.TemporaryDirectory() as folder:
+            test_file = Path(folder) / "snapshot.csv"
+            with patch("ncs_forecasts.release.SNAPSHOT", test_file):
+                with self.assertRaisesRegex(FileNotFoundError, "complete repository"):
+                    with public_workbook():
+                        self.fail("Missing data should be reported.")
+                test_file.write_text("wrong file", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "has changed"):
+                    with public_workbook():
+                        self.fail("A changed input requires an explicit choice.")
+
     @patch("ncs_forecasts.release.urlopen")
     def test_temporary_download(self, fetch):
         stream = io.BytesIO()
@@ -21,7 +47,7 @@ class PublicReleaseTests(unittest.TestCase):
             archive.writestr("xl/workbook.xml", "<workbook/>")
         stream.seek(0)
         fetch.return_value = stream
-        with public_workbook() as path:
+        with public_workbook(latest=True) as path:
             self.assertTrue(path.exists())
             fetch.assert_called_once_with(EXCEL_URL, timeout=45)
         self.assertFalse(path.exists())
@@ -30,7 +56,7 @@ class PublicReleaseTests(unittest.TestCase):
     def test_download_failure_has_manual_alternative(self, fetch):
         fetch.return_value = io.BytesIO(b"<html>Unavailable</html>")
         with self.assertRaisesRegex(OSError, "--input"):
-            with public_workbook():
+            with public_workbook(latest=True):
                 self.fail("A website error page is not an Excel workbook.")
 
     @patch("ncs_forecasts.release.urlopen")

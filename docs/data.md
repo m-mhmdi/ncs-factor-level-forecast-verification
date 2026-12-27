@@ -1,10 +1,30 @@
 # Data and preparation
 
-## Public workbook
+## Included public data
 
-The analysis downloads the [public Excel release](https://factpages.sodir.no/pbl/wellbore_general/PrognosisResultData_Released.xlsx) linked from [NOD FactPages](https://factpages.sodir.no/en/wellbore/miscellaneous/prognosisresults). NOD maintains the source. No drilling records are included in the repository.
+The notebook and command line read [nod_public_2026-12-27.csv](../ncs_forecasts/datasets/nod_public_2026-12-27.csv) by default. No connection to NOD is required for the default analysis. The date in the filename records when we retrieved the workbook.
 
-For a repeatable analysis, save a dated copy of the Excel release outside the repository and supply the same file on subsequent runs. The reader accepts the `Data` sheet or an equivalent UTF-8 comma-separated file with the same headers. Fractions must be on a 0–1 scale. Dates must be Excel dates or year-first strings.
+The [Norwegian Offshore Directorate](https://factpages.sodir.no/en) distributes [wellbore prognosis and result data](https://factpages.sodir.no/en/wellbore/miscellaneous/prognosisresults) under the [Norwegian Licence for Open Government Data (NLOD)](https://data.norge.no/nlod/en/2.0).
+
+We prepared the CSV from the `Data` sheet of the [public Excel workbook](https://factpages.sodir.no/pbl/wellbore_general/PrognosisResultData_Released.xlsx) retrieved on 27 December 2026. We selected the 41 fields listed in the CSV header and kept all 1,050 prognosis rows and 945 result rows in their original order. We removed the secondary header row and wrote the data as UTF-8 CSV. Matching, discovery selection and factor transformations take place when the analysis runs. The confidential dataset is excluded.
+
+The 41 fields match the corresponding fields in the public workbook used for the paper's supplementary comparison. The workbook files have different checksums. The table below identifies each file.
+
+| File | SHA-256 |
+| --- | --- |
+| Included CSV | `6d0516827bde0a442f2a48354629b4c6c8a4d86b60ee2c05428fb4770a80a355` |
+| Public Excel workbook retrieved on 27 December 2026 | `a7d02506eb8f8c46a1f20762ee0ecd2c9dd1781d68430c11124d2a83100d088d` |
+| Public Excel workbook used in the supplementary comparison | `49af32551b7adf52754c7e8e74e608b1a4e651a17f5ba423ff8f15e3418f3030` |
+
+The analysis verifies the included CSV before reading it and records the input checksum in `run.json`. Keep the original file when using a different public release because NOD may update its export.
+
+## Other public releases
+
+In Colab, tick **use_saved_workbook** to upload a public Excel file. In local Jupyter, set `workbook_path` as well. On the command line, `--input` selects a local file and `--latest` requests the current public Excel workbook from NOD. Neither option overwrites the included data.
+
+The reader accepts the `Data` sheet or a UTF-8 comma-separated file with the same headers. Fractions must be on a 0–1 scale. Dates must be Excel dates or year-first strings.
+
+## Matching
 
 A forecast describes one well–prospect target. The pair key consists of `Well name` and `Prospect name`. The column `Prognosis - Result` distinguishes `PROGNOSIS` from `RESULT`. The result supplies `Discovery?` and `Completion date`. Repeated forecasts of the same target share the result and retain separate pair IDs. Missing keys and multiple results for one key must be resolved before matching. Unmatched records are counted in `run.json`.
 
@@ -61,5 +81,3 @@ The public workbook used for the supplementary comparison yielded 1,048 matched 
 In this release, 172 pairs have usable central estimates for GRV, prospect area and gross reservoir thickness. Of these, 73 have usable ranges for all three factors. These are the two sample sizes in the public version of Figure 3.
 
 Twelve of the 16 settings in Table 3 meet the group criteria. Table S2 reports 54 possible associations. Five of the categorical tests have fewer than two eligible groups and are left blank. The multiple-testing adjustment uses the remaining 49 tests.
-
-The SHA-256 digest of this public Excel file was `49af32551b7adf52754c7e8e74e608b1a4e651a17f5ba423ff8f15e3418f3030`. The digest identifies the exact workbook bytes. Re-saving the workbook or downloading a fresh export can change the digest even when the data values agree.
