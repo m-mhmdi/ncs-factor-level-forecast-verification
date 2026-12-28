@@ -231,10 +231,110 @@ def _log_ratio(values):
     return np.log(np.maximum(values, np.finfo(float).tiny))
 
 
+# Illustrative groups spanning the bias and discrimination ranges of each panel.
+# Values give the label offset in points and its horizontal alignment.
+_SETTING_LABELS = {
+    "GRV": {
+        ("trap", "Stratigraphic trap"): (-26, 26, "right"),
+        ("trap", "Structural trap"): (65, -38, "left"),
+        ("age", "Upper Cretaceous"): (-7, -53, "center"),
+        ("depth", "1st decile"): (21, -29, "left"),
+        ("structure", "Revfallet Fault Complex"): (0, 36, "center"),
+        ("lithology", "Heimdal Fm"): (-21, -24, "right"),
+        ("pressure", "8th decile"): (-10, 38, "right"),
+    },
+    "N/G": {
+        ("age", "Upper Triassic"): (-69, 6, "right"),
+        ("chronostratigraphy", "Upper Jurassic"): (-35, 7, "right"),
+        ("play", "Nru.jm-1"): (-51, -23, "right"),
+        ("play", "Njl.jm-1"): (14, -90, "center"),
+        ("lithology", "Ile Fm"): (-77, -29, "right"),
+        ("pressure", "5th decile"): (-32, 14, "right"),
+        ("pressure", "8th decile"): (30, 39, "left"),
+    },
+    "S_HC": {
+        ("lithology", "Garn Fm"): (28, 35, "center"),
+        ("structure", "Halten Terrace"): (-30, 51, "right"),
+        ("chronostratigraphy", "Upper Cretaceous"): (17, 26, "left"),
+        ("play", "Nju-3"): (-26, 5, "right"),
+        ("chronostratigraphy", "Upper Jurassic"): (-17, -65, "right"),
+        ("play", "Nru.jm-1"): (28, -32, "left"),
+        ("pressure", "3rd decile"): (-30, -36, "right"),
+    },
+}
+
+
+def _label_settings(ax, factor, groups):
+    from matplotlib.text import Text
+
+    names = dict(LABELS, lithology="lithology", age="age at TD", trap="trap type",
+                 structure="structural element", chronostratigraphy="chronostratigraphy")
+    # A missing interval would shift the decile numbers.
+    deciles = {}
+    for key in NUMERIC:
+        intervals = groups.loc[groups.descriptor.eq(key), "category"]
+        if len(intervals) == 10:
+            ordered = sorted(intervals, key=lambda s: float(s[1:].split(",")[0]))
+            for i, interval in enumerate(ordered, 1):
+                suffix = {1: "st", 2: "nd", 3: "rd"}.get(i, "th")
+                deciles[key, interval] = f"{i}{suffix} decile"
+
+    renderer = ax.figure.canvas.get_renderer()
+    scale = renderer.points_to_pixels(1)
+    centres = ax.transData.transform(groups[["bias", "rho"]].to_numpy())
+    radii = np.where(groups.descriptor.isin(NUMERIC), 2.5, np.sqrt(22 + 0.9 * groups.N) / 2)
+    placed = []
+    for row, radius in zip(groups.itertuples(), radii):
+        key = row.descriptor
+        category = deciles.get((key, row.category), row.category)
+        position = _SETTING_LABELS[factor].get((key, category))
+        if position is None:
+            continue
+        if key in NUMERIC:
+            text = f"{names[key]}\n({category})"
+        else:
+            text = f"{category}\n({names[key]})"
+        note = ax.annotate(
+            text, (row.bias, row.rho), xytext=(0, 0), textcoords="offset points",
+            va="center", color=COLORS[factor], weight="bold", fontsize=9,
+            bbox=dict(facecolor="white", alpha=0.93, edgecolor="none", pad=1),
+            arrowprops=dict(arrowstyle="-", color="#717887", lw=0.8,
+                            shrinkA=3, shrinkB=radius + 1.25),
+            zorder=7,
+        )
+        note.set_in_layout(False)
+
+        # Try alternative offsets when a new release moves the marker.
+        candidates = [position]
+        for gap in (20, 40, 65, 90):
+            candidates.extend([(0, gap, "center"), (0, -gap, "center")])
+            for dy in (0, gap / 2, -gap / 2):
+                candidates.extend([(-gap, dy, "right"), (gap, dy, "left")])
+        for dx, dy, align in candidates:
+            note.set_position((dx, dy))
+            note.set_ha(align)
+            note.update_positions(renderer)
+            box = Text.get_window_extent(note, renderer).padded(3 * scale)
+            if box.count_overlaps(placed) or not all(ax.bbox.contains(*p) for p in box.get_points()):
+                continue
+            distances = np.maximum(box.min - centres, centres - box.max)
+            if np.all(distances.max(axis=1) > radii * scale):
+                placed.append(box)
+                break
+        else:
+            note.remove()
+
+
 def conditioned(groups):
     """Separate factors to keep overlapping geological settings legible."""
-    fig, axes = plt.subplots(1, 3, figsize=(13.6, 5.9), sharey=True, layout="constrained")
+    fig, axes = plt.subplots(1, 3, figsize=(15.6, 6.8), sharey=True, layout="constrained")
     symbols = dict(zip(CATEGORICAL, ["*", "^", "P", "o", "h", "s"]))
+    ratio_ticks = {
+        "GRV": [0.15, 0.25, 0.5, 1, 2, 4],
+        "N/G": [0.25, 0.4, 0.6, 0.8, 1, 1.25],
+        "S_HC": [0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1],
+    }
+    panels = []
     for letter, factor, ax in zip("ABC", MODEL_FACTORS, axes):
         g = groups.loc[groups.factor.eq(factor)].dropna(subset=["rho", "bias"])
         ax.set_title(f"({letter}) {NAMES[factor]}", pad=10)
@@ -258,7 +358,13 @@ def conditioned(groups):
         ax.margins(x=0.14, y=0.12)
         ratio = ax.secondary_xaxis("top", functions=(np.exp, _log_ratio))
         ratio.set_xlabel("Result-to-forecast ratio")
-        ratio.xaxis.set_major_locator(plt.MaxNLocator(4))
+        ticks = ratio_ticks[factor]
+        lo, hi = np.exp(ax.get_xlim())
+        if lo <= ticks[0] and hi >= ticks[-1]:
+            ratio.set_xticks(ticks, [f"{x:g}" for x in ticks])
+        else:
+            ratio.xaxis.set_major_locator(plt.MaxNLocator(4))
+        panels.append((ax, factor, g))
     axes[0].set_ylabel("Discrimination (Spearman ρ)")
     handles = [Line2D([], [], ls="", marker=m, mfc="none", mec=INK, label=LABELS[k])
                for k, m in symbols.items()]
@@ -267,6 +373,9 @@ def conditioned(groups):
         Line2D([], [], ls="", marker="D", color=INK, label="Median and IQR"),
     ])
     fig.legend(handles=handles, ncol=4, fontsize=9.5, loc="outside lower center")
+    fig.canvas.draw()
+    for ax, factor, g in panels:
+        _label_settings(ax, factor, g)
     return fig
 
 
